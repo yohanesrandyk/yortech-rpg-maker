@@ -1,0 +1,104 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, user-scalable=no">
+  <title>YorTech AI Text Game - Farm Prototype</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Nunito+Sans:wght@600;700;800&family=Silkscreen:wght@400;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="styles/base.css">
+  <link rel="stylesheet" href="styles/game.css">
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://cdn.jsdelivr.net/npm/three@0.185.1/build/three.module.js"
+      }
+    }
+  </script>
+</head>
+<body>
+  <main class="shell shell-game-only">
+    <section class="game-frame">
+      <canvas id="gameCanvas" aria-label="2D farm game canvas"></canvas>
+
+      <div class="game-hud">
+        <div class="hud-panel hud-top-left">
+          <div class="hud-title-row">
+            <div>
+              <p class="hud-kicker">Day 1</p>
+              <h1 class="hud-title">Home Farm</h1>
+            </div>
+            <div class="hud-weather"><span aria-hidden="true">☀</span> Sunny</div>
+          </div>
+          <div class="hud-stats">
+            <div class="hud-stat accent-card">
+              <span class="label">Talks</span>
+              <strong id="score">0</strong>
+            </div>
+            <div class="hud-stat">
+              <span class="label">Best</span>
+              <strong id="best">0</strong>
+            </div>
+          </div>
+        </div>
+
+        <div class="hud-panel hud-top-right">
+          <span class="hud-panel-label">Area</span>
+          <strong id="worldBadge">South Path</strong>
+          <span class="hud-save-state" id="saveState">Auto Save Ready</span>
+          <div class="zoom-controls" aria-label="Zoom controls">
+            <button type="button" class="zoom-btn" id="zoomOutBtn" aria-label="Zoom out">-</button>
+            <span class="zoom-level" id="zoomLevel">100%</span>
+            <button type="button" class="zoom-btn" id="zoomInBtn" aria-label="Zoom in">+</button>
+          </div>
+        </div>
+
+        <div class="hud-panel hud-bottom-right">
+          <div class="hud-side-card">
+            <span class="hud-panel-label">Inventory</span>
+            <ul class="hud-list" id="inventoryList"></ul>
+          </div>
+          <div class="hud-side-card">
+            <span class="hud-panel-label">Quests</span>
+            <ul class="hud-list" id="questList"></ul>
+          </div>
+          <div class="hud-side-card">
+            <span class="hud-panel-label">Updates</span>
+            <div class="event-feed" id="eventFeed"></div>
+          </div>
+        </div>
+
+        <div class="hud-panel hud-bottom-left" id="helpPanel">
+          <span class="hud-panel-label">Controls</span>
+          <p><kbd>WASD</kbd> Move <kbd>E</kbd> Talk <kbd>Space</kbd> Continue <span>or tap anywhere</span></p>
+        </div>
+      </div>
+
+      <div class="overlay" id="overlay">
+        <div class="overlay-card">
+          <p class="overlay-tag">Tap To Start</p>
+          <h2 id="overlayTitle">Explore The Expanded Farm</h2>
+          <p id="overlayText">Tap anywhere or use WASD to move. Walk near a villager and press E to talk.</p>
+        </div>
+      </div>
+
+      <div class="interaction-hint hidden" id="interactionHint">Press E to talk</div>
+
+      <div class="dialog-box hidden" id="dialogBox">
+        <div class="dialog-layout">
+          <canvas id="dialogPortrait" width="30" height="27" aria-hidden="true"></canvas>
+          <div class="dialog-copy">
+            <p class="dialog-role" id="dialogRole">Farmer</p>
+            <p class="dialog-name" id="dialogName">Mira</p>
+            <p class="dialog-text" id="dialogText">Hello there.</p>
+          </div>
+        </div>
+        <p class="dialog-hint">Tap / Space / Enter</p>
+      </div>
+    </section>
+  </main>
+
+  <script type="module" src="js/main.js"></script>
+</body>
+</html>
