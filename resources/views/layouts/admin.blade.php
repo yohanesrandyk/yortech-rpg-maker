@@ -22,6 +22,7 @@
     --accent-soft: #fff2ef;
     --text: #201e1d;
     --text-soft: #605d5d;
+    --muted: #605d5d;
     --success: #2f8f68;
     --warn: #ff9783;
     --danger: #d64545;
@@ -36,9 +37,7 @@
     min-height: 100vh;
     display: grid;
     grid-template-columns: var(--nav-w) 1fr;
-    background:
-      radial-gradient(rgba(32, 30, 29, 0.05) 1px, transparent 1px) 0 0 / 24px 24px,
-      linear-gradient(180deg, #f8f4f4 0%, #f3f2f2 100%);
+    background: linear-gradient(180deg, #f8f7f7 0%, #f1f0f0 100%);
     color: var(--text);
     font-family: 'Archivo', system-ui, sans-serif;
   }
@@ -46,7 +45,7 @@
   h1, h2, h3, h4, h5, h6, .display-font {
     font-family: 'Archivo', system-ui, sans-serif;
     font-weight: 800;
-    letter-spacing: -0.015em;
+    letter-spacing: 0;
   }
 
   a { color: inherit; }
@@ -66,6 +65,7 @@
   .nav-logo {
     background: var(--panel);
     border: 1px solid var(--border);
+    border-radius: 6px;
     padding: 16px 14px;
     box-shadow: var(--shadow-card);
   }
@@ -103,6 +103,7 @@
     font-size: .9rem;
     font-weight: 700;
     border-left: 3px solid transparent;
+    border-radius: 4px;
     transition: background .14s ease, color .14s ease, border-color .14s ease;
   }
   nav a:hover {
@@ -124,6 +125,7 @@
     margin-top: 6px;
     padding: 12px;
     border: 1px solid var(--border);
+    border-radius: 6px;
     background: var(--panel);
     color: var(--text-soft);
     font-size: .72rem;
@@ -209,6 +211,7 @@
   .card {
     background: var(--panel);
     border: 1px solid var(--border);
+    border-radius: 6px;
     padding: 20px;
     box-shadow: var(--shadow-card);
   }

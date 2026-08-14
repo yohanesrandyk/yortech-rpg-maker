@@ -102,13 +102,13 @@ class GamesController extends Controller
         $gamePath   = $game->storageDir() . '/' . $cleanPath;
         $sharedPath = base_path('game/' . $cleanPath);
 
-        // js/data.js is always per-game. If it hasn't been written yet,
-        // generate it from game-data.json so we never fall back to the shared file.
-        if ($cleanPath === 'js/data.js' && !file_exists($gamePath) && file_exists($game->dataPath())) {
+        // js/data.js is always per-game and depends on current sprite metadata,
+        // so regenerate it on every request before serving.
+        if ($cleanPath === 'js/data.js' && file_exists($game->dataPath())) {
             $data = json_decode(file_get_contents($game->dataPath()), true);
             $dir  = dirname($gamePath);
             if (!is_dir($dir)) mkdir($dir, 0755, true);
-            file_put_contents($gamePath, GameDataController::generateDataJs($data));
+            file_put_contents($gamePath, GameDataController::generateDataJsForGame($game, $data));
         }
 
         $file = (file_exists($gamePath) && !is_dir($gamePath)) ? $gamePath : $sharedPath;
@@ -145,7 +145,8 @@ class GamesController extends Controller
         foreach (['buildings.js', 'characters.js', 'core.js', 'nature.js', 'props.js'] as $file) {
             $src = $sourceSprites . $file;
             $dst = $spritesDir . $file;
-            if (file_exists($src) && !file_exists($dst)) {
+            $shouldRefresh = $file === 'core.js';
+            if (file_exists($src) && ($shouldRefresh || !file_exists($dst))) {
                 copy($src, $dst);
             }
         }
@@ -180,7 +181,7 @@ class GamesController extends Controller
             if (!is_dir(dirname($game->dataJsPath()))) {
                 mkdir(dirname($game->dataJsPath()), 0755, true);
             }
-            file_put_contents($game->dataJsPath(), GameDataController::generateDataJs($default));
+            file_put_contents($game->dataJsPath(), GameDataController::generateDataJsForGame($game, $default));
         }
     }
 

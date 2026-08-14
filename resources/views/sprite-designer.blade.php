@@ -3,14 +3,15 @@
 
 @push('styles')
 <style>
-  .page-content { padding: 0 !important; display: grid; grid-template-columns: 200px 1fr 200px; height: calc(100vh - 53px); overflow: hidden; }
+  .page-content { padding: 0 !important; display: grid; grid-template-columns: 240px minmax(0, 1fr) 260px; height: calc(100vh - 53px); overflow: hidden; background: var(--bg); }
 
   /* ── LEFT: Sprite list ── */
   .sprite-list-panel { background: var(--panel); border-right: 1px solid var(--border); display: flex; flex-direction: column; overflow: hidden; }
   .list-header { padding: 8px 8px 6px; border-bottom: 1px solid var(--border); flex-shrink: 0; display: flex; align-items: center; gap: 6px; }
   .list-header span { font-size: .62rem; letter-spacing: .1em; color: var(--muted); text-transform: uppercase; flex: 1; padding-left: 4px; }
   .cat-header { padding: 8px 12px 4px; font-size: .62rem; letter-spacing: .12em; color: var(--muted); text-transform: uppercase; margin-top: 4px; }
-  .sprite-item { padding: 7px 14px; font-size: .78rem; cursor: pointer; color: var(--muted); border-left: 3px solid transparent; transition: color .12s, background .12s; }
+  #sprite-list-inner { overscroll-behavior: contain; }
+  .sprite-item { padding: 8px 14px; font-size: .8rem; cursor: pointer; color: var(--text-soft); border-left: 3px solid transparent; transition: color .12s, background .12s; }
   .sprite-item:hover { color: var(--text); background: rgba(255,255,255,.04); }
   .sprite-item.active { color: var(--text); border-left-color: var(--accent); background: rgba(233,69,96,.08); }
 
@@ -37,10 +38,14 @@
   .char-subheader { padding: 6px 16px 4px; font-size: .58rem; letter-spacing: .1em; text-transform: uppercase; color: var(--muted); }
 
   #canvas-wrap {
-    flex: 1; overflow: auto; display: flex; align-items: center; justify-content: center;
-    background: repeating-conic-gradient(#1a1a2e 0% 25%, #12121f 0% 50%) 0 0 / 12px 12px;
+    flex: 1; overflow: auto; overscroll-behavior: contain; display: flex; align-items: flex-start; justify-content: flex-start;
+    padding: 24px;
+    background:
+      linear-gradient(90deg, rgba(255,255,255,.04) 1px, transparent 1px) 0 0 / 24px 24px,
+      linear-gradient(180deg, rgba(255,255,255,.04) 1px, transparent 1px) 0 0 / 24px 24px,
+      #141421;
   }
-  #grid-canvas { image-rendering: pixelated; cursor: crosshair; display: block; }
+  #grid-canvas { image-rendering: pixelated; cursor: crosshair; display: block; margin: auto; box-shadow: 0 16px 40px rgba(0,0,0,.25); }
 
   .empty-state { flex: 1; display: flex; align-items: center; justify-content: center; color: var(--muted); font-size: .85rem; flex-direction: column; gap: 8px; }
   .empty-state .icon { font-size: 2.5rem; }
@@ -48,7 +53,7 @@
   /* ── RIGHT: Palette panel ── */
   .palette-panel { background: var(--panel); border-left: 1px solid var(--border); display: flex; flex-direction: column; overflow: hidden; }
   .palette-header { padding: 10px 14px 6px; font-size: .62rem; letter-spacing: .12em; color: var(--muted); text-transform: uppercase; border-bottom: 1px solid var(--border); flex-shrink: 0; }
-  .palette-list { flex: 1; overflow-y: auto; padding: 8px; display: flex; flex-direction: column; gap: 4px; }
+  .palette-list { flex: 1; overflow-y: auto; overscroll-behavior: contain; padding: 8px; display: flex; flex-direction: column; gap: 4px; }
 
   .pal-entry { display: grid; grid-template-columns: 28px 22px 1fr; align-items: center; gap: 6px; padding: 5px 6px; border-radius: 6px; border: 2px solid transparent; cursor: pointer; transition: border-color .12s, background .12s; }
   .pal-entry:hover { background: rgba(255,255,255,.04); }
@@ -69,6 +74,7 @@
   .color-picker-row input:focus { outline: none; border-color: var(--accent); }
 
   .palette-actions { padding: 10px 8px; border-top: 1px solid var(--border); display: flex; flex-direction: column; gap: 6px; flex-shrink: 0; }
+  .footprint-grid { display:grid; grid-template-columns:1fr 1fr; gap:8px; }
 
   /* ── Import Modal ── */
   #import-overlay {
@@ -185,6 +191,42 @@
     <div style="color:var(--muted);font-size:.75rem;padding:8px">Select a sprite to see its palette</div>
   </div>
   <div class="palette-actions">
+    <div id="footprint-box" style="display:none">
+      <div style="font-size:.62rem;letter-spacing:.1em;color:var(--muted);text-transform:uppercase;margin-bottom:6px">World Footprint</div>
+      <div class="footprint-grid">
+        <div class="mfield">
+          <label>Width (tiles)</label>
+          <input id="footprint-w" type="number" min="1" max="16" value="1">
+        </div>
+        <div class="mfield">
+          <label>Height (tiles)</label>
+          <input id="footprint-h" type="number" min="1" max="16" value="1">
+        </div>
+      </div>
+      <div style="font-size:.68rem;color:var(--muted);margin-top:5px">Controls how large the sprite appears in the world, independent from canvas cell detail.</div>
+    </div>
+    <div id="collider-box" style="display:none">
+      <div style="font-size:.62rem;letter-spacing:.1em;color:var(--muted);text-transform:uppercase;margin:6px 0">Collider</div>
+      <div class="footprint-grid">
+        <div class="mfield">
+          <label>X Offset (tiles)</label>
+          <input id="collider-x" type="number" step="0.25" value="0">
+        </div>
+        <div class="mfield">
+          <label>Y Offset (tiles)</label>
+          <input id="collider-y" type="number" step="0.25" value="0">
+        </div>
+        <div class="mfield">
+          <label>Width (tiles)</label>
+          <input id="collider-w" type="number" step="0.25" min="0" value="0">
+        </div>
+        <div class="mfield">
+          <label>Height (tiles)</label>
+          <input id="collider-h" type="number" step="0.25" min="0" value="0">
+        </div>
+      </div>
+      <div style="font-size:.68rem;color:var(--muted);margin-top:5px">Offsets and size are in map tiles. Set width or height to 0 to disable the collider.</div>
+    </div>
     <button class="btn btn-primary" id="btn-save" disabled onclick="saveSprite()">💾 Save Sprite</button>
     <button class="btn btn-ghost"   id="btn-revert" disabled onclick="revertSprite()">↩ Revert</button>
   </div>
@@ -212,30 +254,28 @@
         <input id="new-name" type="text" placeholder="e.g. myBuilding" style="background:var(--bg);border:1px solid var(--border);border-radius:4px;color:var(--text);padding:6px 9px;font-size:.82rem;width:100%;outline:none" oninput="validateNewName(this)">
         <div id="new-name-err" style="font-size:.68rem;color:var(--accent);display:none;margin-top:2px"></div>
       </div>
-      {{-- Tile inputs (objects: buildings / nature / props) --}}
-      <div id="new-size-tile">
+      <div id="new-size-cell" style="display:grid;grid-template-columns:1fr 1fr;gap:10px">
+        <div class="mfield">
+          <label>Canvas Width (cells)</label>
+          <input id="new-w" type="number" value="32" min="2" max="128" oninput="updateNewSizeHint()" style="background:var(--bg);border:1px solid var(--border);border-radius:4px;color:var(--text);padding:6px 9px;font-size:.82rem;width:100%;outline:none">
+        </div>
+        <div class="mfield">
+          <label>Canvas Height (cells)</label>
+          <input id="new-h" type="number" value="32" min="2" max="128" oninput="updateNewSizeHint()" style="background:var(--bg);border:1px solid var(--border);border-radius:4px;color:var(--text);padding:6px 9px;font-size:.82rem;width:100%;outline:none">
+        </div>
+      </div>
+      <div id="new-footprint-box">
         <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px">
           <div class="mfield">
-            <label>Width (tiles)</label>
-            <input id="new-tw" type="number" value="2" min="1" max="8" oninput="updateTileSizeHint()" style="background:var(--bg);border:1px solid var(--border);border-radius:4px;color:var(--text);padding:6px 9px;font-size:.82rem;width:100%;outline:none">
+            <label>Footprint Width (tiles)</label>
+            <input id="new-tw" type="number" value="2" min="1" max="16" oninput="updateNewSizeHint()" style="background:var(--bg);border:1px solid var(--border);border-radius:4px;color:var(--text);padding:6px 9px;font-size:.82rem;width:100%;outline:none">
           </div>
           <div class="mfield">
-            <label>Height (tiles)</label>
-            <input id="new-th" type="number" value="2" min="1" max="8" oninput="updateTileSizeHint()" style="background:var(--bg);border:1px solid var(--border);border-radius:4px;color:var(--text);padding:6px 9px;font-size:.82rem;width:100%;outline:none">
+            <label>Footprint Height (tiles)</label>
+            <input id="new-th" type="number" value="2" min="1" max="16" oninput="updateNewSizeHint()" style="background:var(--bg);border:1px solid var(--border);border-radius:4px;color:var(--text);padding:6px 9px;font-size:.82rem;width:100%;outline:none">
           </div>
         </div>
-        <div id="new-size-hint" style="font-size:.7rem;color:var(--accent2);margin-top:5px">= 32×32 cells</div>
-      </div>
-      {{-- Cell inputs (tiles / characters) --}}
-      <div id="new-size-cell" style="display:none;grid-template-columns:1fr 1fr;gap:10px">
-        <div class="mfield">
-          <label>Width (cells)</label>
-          <input id="new-w" type="number" value="16" min="2" max="128" style="background:var(--bg);border:1px solid var(--border);border-radius:4px;color:var(--text);padding:6px 9px;font-size:.82rem;width:100%;outline:none">
-        </div>
-        <div class="mfield">
-          <label>Height (cells)</label>
-          <input id="new-h" type="number" value="16" min="2" max="128" style="background:var(--bg);border:1px solid var(--border);border-radius:4px;color:var(--text);padding:6px 9px;font-size:.82rem;width:100%;outline:none">
-        </div>
+        <div id="new-size-hint" style="font-size:.7rem;color:var(--accent2);margin-top:5px">Canvas 32×32 cells • Footprint 2×2 tiles</div>
       </div>
       <div class="mfield">
         <label>Initial fill color <span style="color:var(--muted);font-size:.65rem">(key "a")</span></label>
@@ -394,13 +434,35 @@
 const GAME_UUID = '{{ $game->id }}';
 const TILE_PX   = 16;   // sprite cells per game tile
 
-function tileFrac(cells) {
-  if (cells % TILE_PX === 0) return `${cells / TILE_PX}`;
-  return (cells / TILE_PX).toFixed(1).replace(/\.0$/, '');
+function getSpriteTileScale(sprite = current) {
+  if (sprite && !sprite.isDynamic && OBJ_CATS_NEW.has(sprite.category)) {
+    const cols = sprite.rows?.[0]?.length ?? 0;
+    const rows = sprite.rows?.length ?? 0;
+    const tileWidth = Math.max(1, Number(sprite.tileWidth) || 1);
+    const tileHeight = Math.max(1, Number(sprite.tileHeight) || 1);
+    return {
+      x: cols > 0 ? cols / tileWidth : TILE_PX,
+      y: rows > 0 ? rows / tileHeight : TILE_PX,
+    };
+  }
+  return { x: TILE_PX, y: TILE_PX };
 }
-function tileDims(w, h) { return `${tileFrac(w)}×${tileFrac(h)}t`; }
+
+function tileFrac(cells, axis = 'x', sprite = current) {
+  const scale = getSpriteTileScale(sprite);
+  const perTile = axis === 'y' ? scale.y : scale.x;
+  if (!Number.isFinite(perTile) || perTile <= 0) return '0';
+  const value = cells / perTile;
+  return Number(value).toFixed(2).replace(/\.00$/, '').replace(/(\.\d)0$/, '$1');
+}
+
+function tileDims(w, h, sprite = current) { return `${tileFrac(w, 'x', sprite)}×${tileFrac(h, 'y', sprite)}t`; }
+function footprintDims(w, h) { return `${w}×${h} tiles`; }
+function tileNum(v) {
+  return Number(v || 0).toFixed(2).replace(/\.00$/, '').replace(/(\.\d)0$/, '$1');
+}
 let spriteData   = null;
-let current      = null;   // { category, name, rows (2D char array), palette, scale, isDynamic }
+let current      = null;   // { category, name, rows (2D char array), palette, scale, tileWidth, tileHeight, isDynamic }
 let selectedKey  = null;
 let painting     = false;
 let originalRows = null;
@@ -430,6 +492,14 @@ const charFrameStrip = document.getElementById('char-frame-strip');
 const paletteList = document.getElementById('palette-list');
 const btnSave     = document.getElementById('btn-save');
 const btnRevert   = document.getElementById('btn-revert');
+const footprintBox = document.getElementById('footprint-box');
+const footprintWInput = document.getElementById('footprint-w');
+const footprintHInput = document.getElementById('footprint-h');
+const colliderBox = document.getElementById('collider-box');
+const colliderXInput = document.getElementById('collider-x');
+const colliderYInput = document.getElementById('collider-y');
+const colliderWInput = document.getElementById('collider-w');
+const colliderHInput = document.getElementById('collider-h');
 
 // ── Init ──
 async function init() {
@@ -644,10 +714,20 @@ function loadSprite(category, id, el) {
   if (category === 'characters') {
     const charPal = buildCharPalette(spriteData.characters.palette);
     const rows2d  = getCharacterFrameRows(id).map(r => r.split(''));
-    current = { category, name: id, rows: rows2d, palette: charPal, scale: 2, isDynamic: true };
+    current = { category, name: id, rows: rows2d, palette: charPal, scale: 2, tileWidth: 1, tileHeight: 1, collider: null, isDynamic: true };
   } else {
     const sprite = spriteData[category][id];
-    current = { category, name: id, rows: sprite.rows.map(r => r.split('')), palette: { ...sprite.palette }, scale: sprite.scale ?? 2, isDynamic: false };
+    current = {
+      category,
+      name: id,
+      rows: sprite.rows.map(r => r.split('')),
+      palette: { ...sprite.palette },
+      scale: sprite.scale ?? 2,
+      tileWidth: Math.max(1, parseInt(sprite.tileWidth) || 1),
+      tileHeight: Math.max(1, parseInt(sprite.tileHeight) || 1),
+      collider: sprite.collider ? { ...sprite.collider } : null,
+      isDynamic: false,
+    };
   }
 
   originalRows        = current.rows.map(r => [...r]);
@@ -710,6 +790,40 @@ function renderGrid() {
     ctx.strokeStyle = 'rgba(0,0,0,0.3)'; ctx.lineWidth = .5;
     for (let x = 0; x <= cols; x++) { ctx.beginPath(); ctx.moveTo((PAD+x)*Z, PAD*Z); ctx.lineTo((PAD+x)*Z, (PAD+rows.length)*Z); ctx.stroke(); }
     for (let y = 0; y <= rows.length; y++) { ctx.beginPath(); ctx.moveTo(PAD*Z, (PAD+y)*Z); ctx.lineTo((PAD+cols)*Z, (PAD+y)*Z); ctx.stroke(); }
+  }
+
+  if (!cropMode && current.collider && !current.isDynamic && OBJ_CATS_NEW.has(current.category)) {
+    const scale = getSpriteTileScale(current);
+    const unitFactorX = current.collider.units === 'pixels' ? (scale.x / TILE_PX) : scale.x;
+    const unitFactorY = current.collider.units === 'pixels' ? (scale.y / TILE_PX) : scale.y;
+    const cx = PAD + ((Number(current.collider.x) || 0) * unitFactorX);
+    const cy = PAD + ((Number(current.collider.y) || 0) * unitFactorY);
+    const cw = (Number(current.collider.width) || 0) * unitFactorX;
+    const ch = (Number(current.collider.height) || 0) * unitFactorY;
+
+    if (cw > 0 && ch > 0) {
+      ctx.save();
+      ctx.fillStyle = 'rgba(52, 211, 153, 0.18)';
+      ctx.strokeStyle = '#22c55e';
+      ctx.lineWidth = Math.max(2, Math.min(3, Z / 4));
+      ctx.setLineDash(Z >= 8 ? [6, 4] : []);
+      ctx.fillRect(cx * Z, cy * Z, cw * Z, ch * Z);
+      ctx.strokeRect(cx * Z + 0.5, cy * Z + 0.5, cw * Z - 1, ch * Z - 1);
+      ctx.restore();
+
+      if (Z >= 8) {
+        const lbl = `Collider ${tileNum(Number(current.collider.x) || 0)}, ${tileNum(Number(current.collider.y) || 0)} • ${tileNum(Number(current.collider.width) || 0)}×${tileNum(Number(current.collider.height) || 0)}t`;
+        const fs = Math.max(10, Math.min(Z - 1, 13));
+        ctx.font = `bold ${fs}px monospace`;
+        const tw = ctx.measureText(lbl).width;
+        const lx = cx * Z;
+        const ly = Math.max(fs + 6, cy * Z - 8);
+        ctx.fillStyle = 'rgba(12, 28, 20, 0.82)';
+        ctx.fillRect(lx, ly - fs, tw + 10, fs + 8);
+        ctx.fillStyle = '#86efac';
+        ctx.fillText(lbl, lx + 5, ly + 1);
+      }
+    }
   }
 
   if (cropMode) {
@@ -791,12 +905,15 @@ function updateInfo() {
   if (!current) return;
   const w = current.rows[0]?.length ?? 0;
   const h = current.rows.length;
-  gridInfo.textContent = `${w}×${h} cells (${tileDims(w, h)})`;
+  const footprint = current.isDynamic ? '' : ` • ${footprintDims(current.tileWidth ?? 1, current.tileHeight ?? 1)}`;
+  gridInfo.textContent = `${w}×${h} cells (${tileDims(w, h)})${footprint}`;
 }
 
 zoomSlider.addEventListener('input', () => { zoomLabel.textContent = zoomSlider.value + '×'; renderGrid(); });
 
 // ── Paint ──
+canvasWrap.addEventListener('wheel', e => e.stopPropagation(), { passive: true });
+
 function cellFromEvent(e) {
   const rect = canvas.getBoundingClientRect();
   const Z = zoom();
@@ -889,6 +1006,18 @@ function selectEraser() {
 
 function renderPalette() {
   paletteList.innerHTML = '';
+  footprintBox.style.display = current && !current.isDynamic ? '' : 'none';
+  colliderBox.style.display = current && !current.isDynamic && OBJ_CATS_NEW.has(current.category) ? '' : 'none';
+  if (current && !current.isDynamic) {
+    footprintWInput.value = Math.max(1, parseInt(current.tileWidth) || 1);
+    footprintHInput.value = Math.max(1, parseInt(current.tileHeight) || 1);
+    const collider = current.collider ?? { x: 0, y: 0, width: 0, height: 0 };
+    const factor = collider.units === 'pixels' ? TILE_PX : 1;
+    colliderXInput.value = tileNum((Number(collider.x) || 0) / factor);
+    colliderYInput.value = tileNum((Number(collider.y) || 0) / factor);
+    colliderWInput.value = tileNum((Number(collider.width) || 0) / factor);
+    colliderHInput.value = tileNum((Number(collider.height) || 0) / factor);
+  }
   const eraserBtn = document.getElementById('btn-eraser');
   if (eraserBtn) eraserBtn.style.background = selectedKey === '.' ? 'rgba(233,69,96,.25)' : '';
 
@@ -966,6 +1095,40 @@ function addPaletteColor() {
   selectedKey = newKey;
   renderPalette();
 }
+
+function updateFootprintFromInputs() {
+  if (!current || current.isDynamic) return;
+  current.tileWidth = Math.max(1, parseInt(footprintWInput.value) || 1);
+  current.tileHeight = Math.max(1, parseInt(footprintHInput.value) || 1);
+  updateInfo();
+}
+
+footprintWInput?.addEventListener('input', updateFootprintFromInputs);
+footprintHInput?.addEventListener('input', updateFootprintFromInputs);
+
+function updateColliderFromInputs() {
+  if (!current || current.isDynamic || !OBJ_CATS_NEW.has(current.category)) return;
+  const width = Math.max(0, parseFloat(colliderWInput.value) || 0);
+  const height = Math.max(0, parseFloat(colliderHInput.value) || 0);
+  if (width === 0 || height === 0) {
+    current.collider = null;
+    renderGrid();
+    return;
+  }
+  current.collider = {
+    x: parseFloat(colliderXInput.value) || 0,
+    y: parseFloat(colliderYInput.value) || 0,
+    width,
+    height,
+    units: 'tiles',
+  };
+  renderGrid();
+}
+
+colliderXInput?.addEventListener('input', updateColliderFromInputs);
+colliderYInput?.addEventListener('input', updateColliderFromInputs);
+colliderWInput?.addEventListener('input', updateColliderFromInputs);
+colliderHInput?.addEventListener('input', updateColliderFromInputs);
 
 // ── Crop mode ──
 const HANDLE_CURSORS = {
@@ -1152,6 +1315,13 @@ async function saveSprite() {
       rows:     current.rows.map(r => r.join('')),
       palette:  current.isDynamic ? {} : current.palette,
       scale:    current.scale,
+      tileWidth: current.isDynamic ? null : current.tileWidth,
+      tileHeight: current.isDynamic ? null : current.tileHeight,
+      colliderX: current.isDynamic || !current.collider ? null : current.collider.x,
+      colliderY: current.isDynamic || !current.collider ? null : current.collider.y,
+      colliderWidth: current.isDynamic || !current.collider ? null : current.collider.width,
+      colliderHeight: current.isDynamic || !current.collider ? null : current.collider.height,
+      colliderUnits: current.isDynamic || !current.collider ? null : (current.collider.units ?? 'tiles'),
     });
     ok = !!res.ok;
     error = res.error ?? error;
@@ -1166,6 +1336,9 @@ async function saveSprite() {
           rows:    current.rows.map(r => r.join('')),
           palette: { ...current.palette },
           scale:   current.scale,
+          tileWidth: current.tileWidth,
+          tileHeight: current.tileHeight,
+          collider: current.collider ? { ...current.collider } : null,
         };
       }
     }
@@ -1953,17 +2126,22 @@ const OBJ_CATS_NEW = new Set(['buildings', 'nature', 'props']);
 
 function onNewCatChange() {
   const cat = document.getElementById('new-cat').value;
-  const usesTiles = OBJ_CATS_NEW.has(cat);
-  document.getElementById('new-size-tile').style.display = usesTiles ? '' : 'none';
-  document.getElementById('new-size-cell').style.display = usesTiles ? 'none' : 'grid';
-  updateTileSizeHint();
+  document.getElementById('new-size-cell').style.display = 'grid';
+  document.getElementById('new-footprint-box').style.display = OBJ_CATS_NEW.has(cat) ? '' : 'none';
+  updateNewSizeHint();
 }
 
-function updateTileSizeHint() {
-  const tw = parseInt(document.getElementById('new-tw')?.value) || 2;
-  const th = parseInt(document.getElementById('new-th')?.value) || 2;
+function updateNewSizeHint() {
+  const w = parseInt(document.getElementById('new-w')?.value) || 16;
+  const h = parseInt(document.getElementById('new-h')?.value) || 16;
+  const tw = parseInt(document.getElementById('new-tw')?.value) || 1;
+  const th = parseInt(document.getElementById('new-th')?.value) || 1;
+  const cat = document.getElementById('new-cat')?.value;
   const hint = document.getElementById('new-size-hint');
-  if (hint) hint.textContent = `= ${tw * TILE_PX}×${th * TILE_PX} cells`;
+  if (!hint) return;
+  hint.textContent = OBJ_CATS_NEW.has(cat)
+    ? `Canvas ${w}×${h} cells • Footprint ${tw}×${th} tiles`
+    : `Canvas ${w}×${h} cells`;
 }
 
 function openNewSprite() {
@@ -2011,25 +2189,32 @@ function createNewSprite() {
     toast('Fix the name field first.', 'error'); return;
   }
   const category = document.getElementById('new-cat').value;
-  let W, H;
-  if (OBJ_CATS_NEW.has(category)) {
-    const tw = clamp(parseInt(document.getElementById('new-tw').value) || 2, 1, 8);
-    const th = clamp(parseInt(document.getElementById('new-th').value) || 2, 1, 8);
-    W = tw * TILE_PX;
-    H = th * TILE_PX;
-  } else {
-    W = clamp(parseInt(document.getElementById('new-w').value) || 16, 2, 128);
-    H = clamp(parseInt(document.getElementById('new-h').value) || 16, 2, 128);
-  }
+  const W = clamp(parseInt(document.getElementById('new-w').value) || 16, 2, 128);
+  const H = clamp(parseInt(document.getElementById('new-h').value) || 16, 2, 128);
+  const tileWidth = OBJ_CATS_NEW.has(category)
+    ? clamp(parseInt(document.getElementById('new-tw').value) || 1, 1, 16)
+    : 1;
+  const tileHeight = OBJ_CATS_NEW.has(category)
+    ? clamp(parseInt(document.getElementById('new-th').value) || 1, 1, 16)
+    : 1;
   const color    = document.getElementById('new-color').value;
 
   // Build an empty grid filled with 'a'
   const rows2d = Array.from({ length: H }, () => Array(W).fill('a'));
   const palette = { a: color };
 
-  current = { category, name, rows: rows2d, palette, scale: 2, isDynamic: false, isNew: true };
+  current = { category, name, rows: rows2d, palette, scale: 2, tileWidth, tileHeight, collider: null, isDynamic: false, isNew: true };
   originalRows = rows2d.map(r => [...r]);
   selectedKey  = 'a';
+  spriteData[category] = spriteData[category] ?? {};
+  spriteData[category][name] = {
+    rows: rows2d.map(r => r.join('')),
+    palette: { ...palette },
+    scale: 2,
+    tileWidth,
+    tileHeight,
+    collider: null,
+  };
 
   // Add to sprite list and select
   const inner = document.getElementById('sprite-list-inner');
@@ -2069,4 +2254,3 @@ function createNewSprite() {
 init();
 </script>
 @endpush
-

@@ -345,6 +345,29 @@ function createSpriteObject(scene, canvas, width, height) {
   return sprite;
 }
 
+function spriteWorldSize(canvas, fallbackWidth, fallbackHeight = null) {
+  const tileWidth = Number(canvas?.tileWidth);
+  const tileHeight = Number(canvas?.tileHeight);
+  if (Number.isFinite(tileWidth) && tileWidth > 0 && Number.isFinite(tileHeight) && tileHeight > 0) {
+    return {
+      width: tileWidth * TILE_SIZE,
+      height: tileHeight * TILE_SIZE,
+    };
+  }
+
+  const width = fallbackWidth ?? canvas?.width ?? TILE_SIZE;
+  if (fallbackHeight !== null && fallbackHeight !== undefined) {
+    return { width, height: fallbackHeight };
+  }
+
+  const sw = Math.max(1, canvas?.width ?? TILE_SIZE);
+  const sh = Math.max(1, canvas?.height ?? TILE_SIZE);
+  return {
+    width,
+    height: Math.round(width * sh / sw),
+  };
+}
+
 function updateSpriteFrame(sprite, canvas) {
   const texture = getTexture(canvas);
   if (sprite.material.map !== texture) {
@@ -545,11 +568,11 @@ export function createThreeFarmRenderer(canvas) {
         b.type === "windmill" ? sprites.windmill :
         sprites.farmhouse;
       const frames = getSpriteFrames(b.spriteFrames, canvasSprite);
-      const sw = frames[0].width, sh = frames[0].height;
-      const renderW = b.width;
-      const renderH = Math.round(renderW * sh / sw);
+      const size = spriteWorldSize(frames[0], b.width, b.height);
+      const renderW = size.width;
+      const renderH = size.height;
       const sp = createSpriteObject(scene, frames[0], renderW, renderH);
-      setEntityPlacement(sp, b.x, b.y + b.height, renderW, renderH, -2);
+      setEntityPlacement(sp, b.x, b.y + size.height, renderW, renderH, -2);
       propSprites.push({ sprite: sp, frames, frameDuration: b.frameDuration });
     });
 
@@ -562,9 +585,9 @@ export function createThreeFarmRenderer(canvas) {
       const spriteKey = obj.kind === "oak" ? "treeOak" : obj.kind === "pine" ? "treePine" : obj.kind;
       const spriteCanvas = sprites[spriteKey] ?? sprites.log;
       const frames = getSpriteFrames(obj.spriteFrames, spriteCanvas);
-      const sw = frames[0].width, sh = frames[0].height;
-      const renderW = obj.width ?? sw;
-      const renderH = Math.round(renderW * sh / sw);
+      const size = spriteWorldSize(frames[0], obj.width);
+      const renderW = size.width;
+      const renderH = size.height;
       const sp = createSpriteObject(scene, frames[0], renderW, renderH);
       setEntityPlacement(sp, obj.x, obj.y, renderW, renderH, -1);
       propSprites.push({ sprite: sp, frames, frameDuration: obj.frameDuration });

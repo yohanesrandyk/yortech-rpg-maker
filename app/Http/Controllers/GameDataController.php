@@ -27,7 +27,7 @@ class GameDataController extends Controller
         if (!is_dir($jsDir)) {
             mkdir($jsDir, 0755, true);
         }
-        file_put_contents($game->dataJsPath(), self::generateDataJs($data));
+        file_put_contents($game->dataJsPath(), self::generateDataJsForGame($game, $data));
 
         return response()->json(['ok' => true]);
     }
@@ -36,7 +36,7 @@ class GameDataController extends Controller
     {
         $data = json_decode(file_get_contents($game->dataPath()), true);
 
-        return response(self::generateDataJs($data))
+        return response(self::generateDataJsForGame($game, $data))
             ->header('Content-Type', 'application/javascript')
             ->header('Content-Disposition', 'attachment; filename="data.js"');
     }
@@ -48,7 +48,7 @@ class GameDataController extends Controller
         }
 
         $data  = json_decode(file_get_contents($game->dataPath()), true);
-        $js    = self::generateDataJs($data);
+        $js    = self::generateDataJsForGame($game, $data);
         $jsDir = dirname($game->dataJsPath());
         if (!is_dir($jsDir)) {
             mkdir($jsDir, 0755, true);
@@ -58,14 +58,19 @@ class GameDataController extends Controller
         return response()->json(['ok' => true, 'path' => $game->dataJsPath()]);
     }
 
-    public static function generateDataJs(array $data): string
+    public static function generateDataJsForGame(Game $game, array $data): string
+    {
+        return self::generateDataJs($data, self::readSpriteMeta($game));
+    }
+
+    public static function generateDataJs(array $data, array $spriteMeta = []): string
     {
         $ts = date('Y-m-d H:i:s');
         $maps = $data['maps'] ?? [self::legacyToMap($data)];
         $normalizedMaps = [];
 
         foreach ($maps as $index => $map) {
-            $normalized = self::normalizeMap($map, $index);
+            $normalized = self::normalizeMap($map, $index, $spriteMeta);
             $normalizedMaps[$normalized['id']] = $normalized;
         }
 
@@ -120,11 +125,11 @@ class GameDataController extends Controller
         return implode("\n", $out) . "\n";
     }
 
-    private static function normalizeMap(array $map, int $index): array
+    private static function normalizeMap(array $map, int $index, array $spriteMeta = []): array
     {
         $id = (string) ($map['id'] ?? ('map_' . ($index + 1)));
-        $buildings = array_values($map['buildings'] ?? []);
-        $objects = self::normalizeObjects($map);
+        $buildings = self::applySpriteMetaToBuildings(array_values($map['buildings'] ?? []), $spriteMeta['buildings'] ?? []);
+        $objects = self::applySpriteMetaToObjects(self::normalizeObjects($map), $spriteMeta['objects'] ?? []);
         $fences = array_values($map['fences'] ?? []);
         $npcs = [];
 
@@ -311,6 +316,114 @@ class GameDataController extends Controller
         }
 
         return array_values($out);
+    }
+
+    private static function readSpriteMeta(Game $game): array
+    {
+        $dir = $game->spritesDir();
+
+        return [
+            'buildings' => self::parseSpriteMetaFile($dir . 'buildings.js'),
+            'objects' => array_merge(
+                self::parseSpriteMetaFile($dir . 'nature.js'),
+                self::parseSpriteMetaFile($dir . 'props.js')
+            ),
+        ];
+    }
+
+    private static function parseSpriteMetaFile(string $file): array
+    {
+        if (!file_exists($file)) {
+            return [];
+        }
+
+        $content = file_get_contents($file);
+        $meta = [];
+
+        preg_match_all(
+            '/(\w+):\s*createSprite\(\s*\[([\s\S]*?)\]\s*,\s*\{([\s\S]*?)\}(?:\s*,\s*(\d+))?(?:\s*,\s*\{([\s\S]*?)\})?\s*\)/m',
+            $content,
+            $matches,
+            PREG_SET_ORDER
+        );
+
+        foreach ($matches as $m) {
+            $name = $m[1];
+            $entry = [];
+            $metaBlock = $m[5] ?? '';
+
+            if (
+                preg_match('/colliderX\s*:\s*(-?\d+(?:\.\d+)?)/', $metaBlock, $cx) &&
+                preg_match('/colliderY\s*:\s*(-?\d+(?:\.\d+)?)/', $metaBlock, $cy) &&
+                preg_match('/colliderWidth\s*:\s*(\d+(?:\.\d+)?)/', $metaBlock, $cw) &&
+                preg_match('/colliderHeight\s*:\s*(\d+(?:\.\d+)?)/', $metaBlock, $ch)
+            ) {
+                $entry['collider'] = [
+                    'x' => (float) $cx[1],
+                    'y' => (float) $cy[1],
+                    'width' => (float) $cw[1],
+                    'height' => (float) $ch[1],
+                    'units' => preg_match('/colliderUnits\s*:\s*"(\w+)"/', $metaBlock, $cu) ? $cu[1] : 'pixels',
+                ];
+            }
+
+            $meta[$name] = $entry;
+        }
+
+        return $meta;
+    }
+
+    private static function applySpriteMetaToBuildings(array $buildings, array $meta): array
+    {
+        foreach ($buildings as &$building) {
+            $kind = (string) ($building['type'] ?? '');
+            $sprite = $meta[$kind] ?? null;
+            if (!$sprite || empty($sprite['collider'])) {
+                continue;
+            }
+            $building['collider'] = self::absoluteColliderFromMeta(
+                $building['x'] ?? 0,
+                $building['y'] ?? 0,
+                $sprite['collider']
+            );
+        }
+
+        return array_values($buildings);
+    }
+
+    private static function applySpriteMetaToObjects(array $objects, array $meta): array
+    {
+        foreach ($objects as &$object) {
+            $kind = (string) ($object['kind'] ?? '');
+            $lookup = match ($kind) {
+                'oak' => 'treeOak',
+                'pine' => 'treePine',
+                default => $kind,
+            };
+            $sprite = $meta[$lookup] ?? null;
+            if (!$sprite || empty($sprite['collider'])) {
+                continue;
+            }
+            $object['collider'] = self::absoluteColliderFromMeta(
+                $object['x'] ?? 0,
+                $object['y'] ?? 0,
+                $sprite['collider']
+            );
+        }
+
+        return array_values($objects);
+    }
+
+    private static function absoluteColliderFromMeta(float|int $x, float|int $y, array $collider): array
+    {
+        $factor = (($collider['units'] ?? 'pixels') === 'tiles') ? 16 : 1;
+
+        return [
+            'x' => (float) $x + ((float) ($collider['x'] ?? 0) * $factor),
+            'y' => (float) $y + ((float) ($collider['y'] ?? 0) * $factor),
+            'width' => (float) ($collider['width'] ?? 0) * $factor,
+            'height' => (float) ($collider['height'] ?? 0) * $factor,
+        ];
     }
 
     private static function jsEncode(mixed $value): string

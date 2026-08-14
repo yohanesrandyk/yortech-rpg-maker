@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\Game;
+use App\Http\Controllers\GameDataController;
 use Illuminate\Http\Request;
 use Illuminate\Http\JsonResponse;
 
@@ -31,6 +32,13 @@ class SpriteDataController extends Controller
         $rows     = $request->input('rows', []);
         $palette  = $request->input('palette', []);
         $scale    = (int) $request->input('scale', 2);
+        $tileWidth = $request->filled('tileWidth') ? max(1, (int) $request->input('tileWidth')) : null;
+        $tileHeight = $request->filled('tileHeight') ? max(1, (int) $request->input('tileHeight')) : null;
+        $colliderX = $request->filled('colliderX') ? (float) $request->input('colliderX') : null;
+        $colliderY = $request->filled('colliderY') ? (float) $request->input('colliderY') : null;
+        $colliderWidth = $request->filled('colliderWidth') ? max(0, (float) $request->input('colliderWidth')) : null;
+        $colliderHeight = $request->filled('colliderHeight') ? max(0, (float) $request->input('colliderHeight')) : null;
+        $colliderUnits = $request->input('colliderUnits');
 
         if (!preg_match('/^\w+$/', $name)) {
             return response()->json(['ok' => false, 'error' => 'Sprite name must be alphanumeric (no spaces)'], 422);
@@ -55,15 +63,16 @@ class SpriteDataController extends Controller
         }
 
         $content = file_get_contents($file);
-        $updated = $this->replaceSpriteInFile($content, $name, $rows, $palette, $scale);
+        $updated = $this->replaceSpriteInFile($content, $name, $rows, $palette, $scale, $tileWidth, $tileHeight, $colliderX, $colliderY, $colliderWidth, $colliderHeight, $colliderUnits);
 
         if ($updated === null) {
-            $content = $this->appendSpriteToFile($content, $name, $rows, $palette, $scale);
+            $content = $this->appendSpriteToFile($content, $name, $rows, $palette, $scale, $tileWidth, $tileHeight, $colliderX, $colliderY, $colliderWidth, $colliderHeight, $colliderUnits);
         } else {
             $content = $updated;
         }
 
         file_put_contents($file, $content);
+        $this->refreshGameDataJs($game);
         return response()->json(['ok' => true, 'created' => $updated === null]);
     }
 
@@ -76,8 +85,10 @@ class SpriteDataController extends Controller
 
         $source = base_path('game/js/sprites/');
         foreach (['buildings.js', 'characters.js', 'core.js', 'nature.js', 'props.js', 'tiles.js'] as $file) {
-            if (!file_exists($dir . $file) && file_exists($source . $file)) {
-                copy($source . $file, $dir . $file);
+            $target = $dir . $file;
+            $shouldRefresh = $file === 'core.js';
+            if (($shouldRefresh || !file_exists($target)) && file_exists($source . $file)) {
+                copy($source . $file, $target);
             }
         }
     }
@@ -92,7 +103,7 @@ class SpriteDataController extends Controller
         $sprites = [];
 
         preg_match_all(
-            '/(\w+):\s*createSprite\(\s*\[([\s\S]*?)\]\s*,\s*\{([\s\S]*?)\}(?:\s*,\s*(\d+))?\s*\)/m',
+            '/(\w+):\s*createSprite\(\s*\[([\s\S]*?)\]\s*,\s*\{([\s\S]*?)\}(?:\s*,\s*(\d+))?(?:\s*,\s*\{([\s\S]*?)\})?\s*\)/m',
             $content,
             $matches,
             PREG_SET_ORDER
@@ -108,8 +119,40 @@ class SpriteDataController extends Controller
                 $palette[$pm[1]] = $pm[2];
             }
 
-            $scale            = isset($m[4]) && $m[4] !== '' ? (int)$m[4] : 2;
-            $sprites[$m[1]]   = ['rows' => $rows, 'palette' => $palette, 'scale' => $scale];
+            $scale = isset($m[4]) && $m[4] !== '' ? (int) $m[4] : 2;
+            $tileWidth = null;
+            $tileHeight = null;
+            $collider = null;
+            if (!empty($m[5])) {
+                if (preg_match('/tileWidth\s*:\s*(\d+)/', $m[5], $tileWidthMatch)) {
+                    $tileWidth = (int) $tileWidthMatch[1];
+                }
+                if (preg_match('/tileHeight\s*:\s*(\d+)/', $m[5], $tileHeightMatch)) {
+                    $tileHeight = (int) $tileHeightMatch[1];
+                }
+                if (
+                    preg_match('/colliderX\s*:\s*(-?\d+(?:\.\d+)?)/', $m[5], $colliderXMatch) &&
+                    preg_match('/colliderY\s*:\s*(-?\d+(?:\.\d+)?)/', $m[5], $colliderYMatch) &&
+                    preg_match('/colliderWidth\s*:\s*(\d+(?:\.\d+)?)/', $m[5], $colliderWidthMatch) &&
+                    preg_match('/colliderHeight\s*:\s*(\d+(?:\.\d+)?)/', $m[5], $colliderHeightMatch)
+                ) {
+                    $collider = [
+                        'x' => (float) $colliderXMatch[1],
+                        'y' => (float) $colliderYMatch[1],
+                        'width' => (float) $colliderWidthMatch[1],
+                        'height' => (float) $colliderHeightMatch[1],
+                        'units' => preg_match('/colliderUnits\s*:\s*"(\w+)"/', $m[5], $colliderUnitsMatch) ? $colliderUnitsMatch[1] : 'pixels',
+                    ];
+                }
+            }
+            $sprites[$m[1]] = [
+                'rows' => $rows,
+                'palette' => $palette,
+                'scale' => $scale,
+                'tileWidth' => $tileWidth,
+                'tileHeight' => $tileHeight,
+                'collider' => $collider,
+            ];
         }
 
         return $sprites;
@@ -155,22 +198,39 @@ class SpriteDataController extends Controller
 
     // ── Writers ─────────────────────────────────────────────
 
-    private function buildSpriteBlock(string $name, array $rows, array $palette, int $scale): string
+    private function buildSpriteBlock(string $name, array $rows, array $palette, int $scale, ?int $tileWidth, ?int $tileHeight, ?float $colliderX, ?float $colliderY, ?float $colliderWidth, ?float $colliderHeight, ?string $colliderUnits): string
     {
         $indent   = '    ';
         $rowsStr  = implode(",\n$indent", array_map(fn($r) => '"' . $r . '"', $rows));
         $palPairs = array_map(fn($k, $v) => "$k: \"$v\"", array_keys($palette), array_values($palette));
         $palStr   = implode(', ', $palPairs);
-        $scaleStr = $scale !== 2 ? ", $scale" : '';
-        return "$name: createSprite([\n$indent$rowsStr,\n  ], { $palStr }$scaleStr)";
+        $metaStr = '';
+        if (
+            $tileWidth !== null || $tileHeight !== null ||
+            ($colliderWidth !== null && $colliderHeight !== null)
+        ) {
+            $metaPairs = [];
+            if ($tileWidth !== null) $metaPairs[] = "tileWidth: {$tileWidth}";
+            if ($tileHeight !== null) $metaPairs[] = "tileHeight: {$tileHeight}";
+            if ($colliderWidth !== null && $colliderHeight !== null) {
+                $metaPairs[] = 'colliderX: ' . $this->formatNumber($colliderX ?? 0);
+                $metaPairs[] = 'colliderY: ' . $this->formatNumber($colliderY ?? 0);
+                $metaPairs[] = 'colliderWidth: ' . $this->formatNumber($colliderWidth);
+                $metaPairs[] = 'colliderHeight: ' . $this->formatNumber($colliderHeight);
+                $metaPairs[] = 'colliderUnits: "' . ($colliderUnits ?: 'tiles') . '"';
+            }
+            $metaStr = ', { ' . implode(', ', $metaPairs) . ' }';
+        }
+        $scaleStr = ($scale !== 2 || $metaStr !== '') ? ", $scale" : '';
+        return "$name: createSprite([\n$indent$rowsStr,\n  ], { $palStr }$scaleStr$metaStr)";
     }
 
-    private function replaceSpriteInFile(string $content, string $name, array $rows, array $palette, int $scale): ?string
+    private function replaceSpriteInFile(string $content, string $name, array $rows, array $palette, int $scale, ?int $tileWidth, ?int $tileHeight, ?float $colliderX, ?float $colliderY, ?float $colliderWidth, ?float $colliderHeight, ?string $colliderUnits): ?string
     {
-        $replacement = $this->buildSpriteBlock($name, $rows, $palette, $scale);
+        $replacement = $this->buildSpriteBlock($name, $rows, $palette, $scale, $tileWidth, $tileHeight, $colliderX, $colliderY, $colliderWidth, $colliderHeight, $colliderUnits);
         $count       = 0;
         $result      = preg_replace(
-            '/' . preg_quote($name, '/') . ':\s*createSprite\(\s*\[[\s\S]*?\]\s*,\s*\{[\s\S]*?\}(?:\s*,\s*\d+)?\s*\)/m',
+            '/' . preg_quote($name, '/') . ':\s*createSprite\(\s*\[[\s\S]*?\]\s*,\s*\{[\s\S]*?\}(?:\s*,\s*\d+)?(?:\s*,\s*\{[\s\S]*?\})?\s*\)/m',
             $replacement,
             $content,
             -1,
@@ -179,10 +239,16 @@ class SpriteDataController extends Controller
         return $count > 0 ? $result : null;
     }
 
-    private function appendSpriteToFile(string $content, string $name, array $rows, array $palette, int $scale): string
+    private function appendSpriteToFile(string $content, string $name, array $rows, array $palette, int $scale, ?int $tileWidth, ?int $tileHeight, ?float $colliderX, ?float $colliderY, ?float $colliderWidth, ?float $colliderHeight, ?string $colliderUnits): string
     {
-        $block = '  ' . $this->buildSpriteBlock($name, $rows, $palette, $scale) . ",\n";
+        $block = '  ' . $this->buildSpriteBlock($name, $rows, $palette, $scale, $tileWidth, $tileHeight, $colliderX, $colliderY, $colliderWidth, $colliderHeight, $colliderUnits) . ",\n";
         return preg_replace('/\};\s*$/', $block . '};', rtrim($content)) . "\n";
+    }
+
+    private function formatNumber(float $value): string
+    {
+        $formatted = rtrim(rtrim(number_format($value, 4, '.', ''), '0'), '.');
+        return $formatted === '-0' ? '0' : $formatted;
     }
 
     private function saveCharacterFrame(string $file, string $frameName, array $rows): JsonResponse
@@ -237,5 +303,19 @@ class SpriteDataController extends Controller
         }
 
         return response()->json(['ok' => true, 'saved' => $saved]);
+    }
+
+    private function refreshGameDataJs(Game $game): void
+    {
+        if (!file_exists($game->dataPath())) {
+            return;
+        }
+
+        $data = json_decode(file_get_contents($game->dataPath()), true);
+        $jsDir = dirname($game->dataJsPath());
+        if (!is_dir($jsDir)) {
+            mkdir($jsDir, 0755, true);
+        }
+        file_put_contents($game->dataJsPath(), GameDataController::generateDataJsForGame($game, $data));
     }
 }
